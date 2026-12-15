@@ -1,0 +1,46 @@
+name: Build NuttX ESP32-C3
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/apache/nuttx-ci-container:latest
+
+    steps:
+      - name: Checkout NuttX
+        uses: actions/checkout@v4
+        with:
+          repository: apache/nuttx
+          path: nuttx
+          ref: master
+          submodules: recursive
+
+      - name: Checkout NuttX Apps
+        uses: actions/checkout@v4
+        with:
+          repository: apache/nuttx-apps
+          path: apps
+          ref: master
+
+      - name: Configure and Build
+        run: |
+          cd nuttx
+          make distclean
+          ./tools/configure.sh esp32c3-devkit:nsh
+          make -j$(nproc)
+
+      - name: Collect outputs
+        run: |
+          mkdir -p out
+          cp nuttx/nuttx out/ 2>/dev/null || true
+          cp nuttx/nuttx.bin out/ 2>/dev/null || true
+          ls -la out
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuttx-esp32c3
+          path: out/*

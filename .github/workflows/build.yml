@@ -16,7 +16,15 @@ jobs:
           sudo apt-get install -y \
             build-essential git curl wget tar xz-utils \
             python3 python3-pip kconfig-frontends
-          pip3 install --upgrade esptool
+
+      - name: Install or upgrade esptool >= 4.8.1
+        run: |
+          # 强制使用 pip 安装指定版本，避免系统旧版干扰
+          python3 -m pip install --upgrade "esptool>=4.8.1"
+
+      - name: Verify esptool version
+        run: |
+          python3 -m esptool version
 
       - name: Download RISC-V toolchain
         run: |
@@ -31,7 +39,6 @@ jobs:
 
       - name: Configure and Build ESP32-C3 NuttX
         env:
-          # 关键修正：告诉 NuttX 构建系统正确的第三方 HAL 仓库地址
           ESP_HAL_3RDPARTY_URL: https://github.com/espressif/esp-hal-3rdparty.git
         run: |
           cd nuttx
@@ -42,7 +49,6 @@ jobs:
       - name: Prepare firmware artifacts
         run: |
           mkdir -p out
-          # NuttX 的构建产物可能直接是 nuttx.bin 或位于 nuttx/ 目录下
           cp nuttx/nuttx.bin out/ 2>/dev/null || cp nuttx/nuttx/nuttx.bin out/ 2>/dev/null || true
           ls -la out
 

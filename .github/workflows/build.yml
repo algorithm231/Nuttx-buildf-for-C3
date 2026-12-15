@@ -15,16 +15,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             build-essential git curl wget tar xz-utils \
-            python3 python3-pip kconfig-frontends
+            python3 python3-pip python3-venv kconfig-frontends
 
-      - name: Install or upgrade esptool >= 4.8.1
+      - name: Setup Python venv and install esptool
         run: |
-          # 强制使用 pip 安装指定版本，避免系统旧版干扰
-          python3 -m pip install --upgrade "esptool>=4.8.1"
-
-      - name: Verify esptool version
-        run: |
-          python3 -m esptool version
+          # 1. 创建独立的虚拟环境
+          python3 -m venv /opt/esptool-venv
+          # 2. 激活虚拟环境
+          source /opt/esptool-venv/bin/activate
+          # 3. 先升级 pip 和 setuptools，解决元数据解析错误
+          python -m pip install --upgrade pip setuptools
+          # 4. 安装指定版本的 esptool
+          python -m pip install "esptool>=4.8.1"
+          # 5. 将虚拟环境的 bin 目录加入 PATH，确保后续构建步骤能找到 esptool
+          echo "/opt/esptool-venv/bin" >> $GITHUB_PATH
+          # 6. 验证版本
+          esptool version
 
       - name: Download RISC-V toolchain
         run: |

@@ -14,69 +14,37 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential \
-            git \
-            curl \
-            wget \
-            tar \
-            xz-utils \
-            python3 \
-            python3-pip \
-            kconfig-frontends
+            build-essential git curl wget tar xz-utils \
+            python3 python3-pip kconfig-frontends
           pip3 install --upgrade esptool
 
       - name: Download RISC-V toolchain
         run: |
-          wget -q \
-            https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v13.2.0-2/xpack-riscv-none-elf-gcc-13.2.0-2-linux-x64.tar.gz
+          wget -q https://github.com/xpack-dev-tools/riscv-none-elf-gcc-xpack/releases/download/v13.2.0-2/xpack-riscv-none-elf-gcc-13.2.0-2-linux-x64.tar.gz
           tar -xzf xpack-riscv-none-elf-gcc-13.2.0-2-linux-x64.tar.gz
           echo "$PWD/xpack-riscv-none-elf-gcc-13.2.0-2/bin" >> $GITHUB_PATH
 
-      - name: Clone NuttX, Apps and ESP HAL
+      - name: Clone NuttX and Apps
         run: |
           git clone --depth 1 https://github.com/apache/nuttx.git nuttx
           git clone --depth 1 https://github.com/apache/nuttx-apps.git apps
-          git clone --depth 1 https://github.com/apache/esp-hal-3rdparty.git esp-hal-3rdparty
 
       - name: Configure and Build ESP32-C3 NuttX
+        env:
+          # 关键修正：告诉 NuttX 构建系统正确的第三方 HAL 仓库地址
+          ESP_HAL_3RDPARTY_URL: https://github.com/espressif/esp-hal-3rdparty.git
         run: |
           cd nuttx
-          export ESP_HAL_3RDPARTY="$GITHUB_WORKSPACE/esp-hal-3rdparty"
           make distclean || true
           ./tools/configure.sh esp32c3-devkit:nsh
           make -j$(nproc)
 
-      - name: Prepare bootloader and partition table
+      - name: Prepare firmware artifacts
         run: |
           mkdir -p out
-          cp nuttx/nuttx.bin out/nuttx.bin || cp nuttx/nuttx/nuttx.bin out/nuttx.bin || true
-          cp nuttx/nuttx out/nuttx.elf || true
-
-          # 尝试下载 ESP32-C3 的 bootloader 和分区表，失败不影响主固件上传
-          curl -fL \
-            -o out/bootloader-esp32c3.bin \
-            https://raw.githubusercontent.com/espressif/esp-nuttx-bootloader/main/bootloader-esp32c3.bin || true
-
-          curl -fL \
-            -o out/partition-table-esp32c3.bin \
-            https://raw.githubusercontent.com/espressif/esp-nuttx-bootloader/main/partition-table-esp32c3.bin || true
-
+          # NuttX 的构建产物可能直接是 nuttx.bin 或位于 nuttx/ 目录下
+          cp nuttx/nuttx.bin out/ 2>/dev/null || cp nuttx/nuttx/nuttx.bin out/ 2>/dev/null || true
           ls -la out
-
-      - name: Merge flash image if possible
-        run: |
-          cd out
-          if [ -f nuttx.bin ] && [ -f bootloader-esp32c3.bin ] && [ -f partition-table-esp32c3.bin ]; then
-            esptool.py --chip esp32c3 merge_bin \
-              -o nuttx-merged.bin \
-              --flash_mode dio \
-              --flash_freq 80m \
-              --flash_size 4MB \
-              0x0 bootloader-esp32c3.bin \
-              0x8000 partition-table-esp32c3.bin \
-              0x10000 nuttx.bin
-          fi
-          ls -la
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
